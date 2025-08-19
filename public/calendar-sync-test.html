@@ -1,0 +1,411 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Calendar Sync Test</title>
+    <style>
+      body {
+        font-family: Arial, sans-serif;
+        max-width: 800px;
+        margin: 0 auto;
+        padding: 20px;
+      }
+      .section {
+        margin: 20px 0;
+        padding: 20px;
+        border: 1px solid #ddd;
+        border-radius: 5px;
+      }
+      .success {
+        background-color: #d4edda;
+        border-color: #c3e6cb;
+        color: #155724;
+      }
+      .error {
+        background-color: #f8d7da;
+        border-color: #f5c6cb;
+        color: #721c24;
+      }
+      .info {
+        background-color: #d1ecf1;
+        border-color: #bee5eb;
+        color: #0c5460;
+      }
+      button {
+        background: #007bff;
+        color: white;
+        border: none;
+        padding: 10px 20px;
+        cursor: pointer;
+        border-radius: 4px;
+        margin: 5px;
+      }
+      button:hover {
+        background: #0056b3;
+      }
+      input,
+      textarea {
+        width: 100%;
+        padding: 8px;
+        margin: 5px 0;
+        border: 1px solid #ddd;
+        border-radius: 4px;
+      }
+      .log {
+        background: #f8f9fa;
+        padding: 10px;
+        border-radius: 4px;
+        font-family: monospace;
+        white-space: pre-wrap;
+        max-height: 300px;
+        overflow-y: auto;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>🧪 Calendar Sync Test Dashboard</h1>
+    <p>
+      Test the bidirectional calendar sync functionality to verify the "accepted
+      meetings not showing conflicts" fix.
+    </p>
+
+    <!-- Step 1: Authentication -->
+    <div class="section">
+      <h2>📝 Step 1: Authentication</h2>
+      <input
+        type="email"
+        id="email"
+        placeholder="Email"
+        value="naveen.kandula@calendit.ai"
+      />
+      <input type="password" id="password" placeholder="Password" value="" />
+      <button onclick="authenticate()">🔑 Login</button>
+      <div id="authResult"></div>
+    </div>
+
+    <!-- Step 2: Create Meeting -->
+    <div class="section">
+      <h2>📅 Step 2: Create Test Meeting</h2>
+      <input
+        type="text"
+        id="meetingTitle"
+        placeholder="Meeting Title"
+        value="Calendar Sync Test Meeting"
+      />
+      <input type="date" id="meetingDate" value="2025-01-30" />
+      <input type="time" id="meetingTime" value="14:00" />
+      <input
+        type="number"
+        id="duration"
+        placeholder="Duration (minutes)"
+        value="60"
+      />
+      <input
+        type="email"
+        id="attendeeEmail"
+        placeholder="Your Email"
+        value="kandulanaveennaidu017@gmail.com"
+      />
+      <button onclick="createMeeting()">📅 Create Meeting</button>
+      <div id="meetingResult"></div>
+    </div>
+
+    <!-- Step 3: Test Sync -->
+    <div class="section">
+      <h2>🔄 Step 3: Test Calendar Sync</h2>
+      <button onclick="syncCalendar()">🔄 Sync Calendar</button>
+      <button onclick="checkSyncStatus()">📊 Check Sync Status</button>
+      <button onclick="checkConflicts()">🔍 Check Conflicts</button>
+      <div id="syncResult"></div>
+    </div>
+
+    <!-- Step 4: Verify Fix -->
+    <div class="section">
+      <h2>✅ Step 4: Verify Calendar Events</h2>
+      <button onclick="getCalendarEvents()">📋 Get Calendar Events</button>
+      <div id="eventsResult"></div>
+    </div>
+
+    <!-- Debug Log -->
+    <div class="section">
+      <h2>🔍 Debug Log</h2>
+      <div id="debugLog" class="log"></div>
+      <button onclick="clearLog()">🧹 Clear Log</button>
+    </div>
+
+    <script>
+      let authToken = "";
+      let createdMeetingId = "";
+      const API_BASE = "http://localhost:5000/api/v1";
+
+      function log(message) {
+        const timestamp = new Date().toLocaleTimeString();
+        document.getElementById("debugLog").innerHTML +=
+          `[${timestamp}] ${message}\n`;
+        console.log(message);
+      }
+
+      function clearLog() {
+        document.getElementById("debugLog").innerHTML = "";
+      }
+
+      async function authenticate() {
+        try {
+          const email = document.getElementById("email").value;
+          const password = document.getElementById("password").value;
+
+          log("🔑 Attempting authentication...");
+
+          const response = await fetch(`${API_BASE}/auth/login`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ email, password }),
+          });
+
+          const data = await response.json();
+
+          if (data.success) {
+            authToken = data.token;
+            document.getElementById("authResult").innerHTML =
+              `<div class="success">✅ Authentication successful!</div>`;
+            log("✅ Authentication successful");
+          } else {
+            document.getElementById("authResult").innerHTML =
+              `<div class="error">❌ Authentication failed: ${data.message}</div>`;
+            log(`❌ Authentication failed: ${data.message}`);
+          }
+        } catch (error) {
+          document.getElementById("authResult").innerHTML =
+            `<div class="error">❌ Error: ${error.message}</div>`;
+          log(`❌ Authentication error: ${error.message}`);
+        }
+      }
+
+      async function createMeeting() {
+        if (!authToken) {
+          alert("Please authenticate first");
+          return;
+        }
+
+        try {
+          const meetingData = {
+            title: document.getElementById("meetingTitle").value,
+            date: document.getElementById("meetingDate").value,
+            time: document.getElementById("meetingTime").value,
+            duration: parseInt(document.getElementById("duration").value),
+            description: "Testing bidirectional calendar sync functionality",
+            timezone: "UTC",
+            location: { type: "video-call", details: "Zoom Meeting" },
+            attendees: [
+              {
+                name: "Naveen Kandula",
+                email: document.getElementById("attendeeEmail").value,
+              },
+            ],
+            type: "meeting",
+            status: "confirmed",
+          };
+
+          log("📅 Creating meeting...");
+          log(`📊 Meeting data: ${JSON.stringify(meetingData, null, 2)}`);
+
+          const response = await fetch(`${API_BASE}/calendar/events`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${authToken}`,
+            },
+            body: JSON.stringify(meetingData),
+          });
+
+          const data = await response.json();
+
+          if (data.success) {
+            createdMeetingId = data.data.event._id;
+            document.getElementById("meetingResult").innerHTML = `
+                        <div class="success">
+                            ✅ Meeting created successfully!<br>
+                            <strong>ID:</strong> ${data.data.event._id}<br>
+                            <strong>Title:</strong> ${data.data.event.title}<br>
+                            <strong>Date:</strong> ${data.data.event.date}<br>
+                            <strong>Time:</strong> ${data.data.event.time}<br>
+                            <strong>Attendees:</strong> ${data.data.event.attendees.length}<br>
+                            ${data.data.event.meetingLink ? `<strong>Zoom Link:</strong> ${data.data.event.meetingLink}` : ""}
+                        </div>
+                    `;
+            log(`✅ Meeting created: ${data.data.event._id}`);
+          } else {
+            document.getElementById("meetingResult").innerHTML =
+              `<div class="error">❌ Meeting creation failed: ${data.message}</div>`;
+            log(`❌ Meeting creation failed: ${data.message}`);
+          }
+        } catch (error) {
+          document.getElementById("meetingResult").innerHTML =
+            `<div class="error">❌ Error: ${error.message}</div>`;
+          log(`❌ Meeting creation error: ${error.message}`);
+        }
+      }
+
+      async function syncCalendar() {
+        if (!authToken) {
+          alert("Please authenticate first");
+          return;
+        }
+
+        try {
+          log("🔄 Starting calendar sync...");
+
+          const response = await fetch(`${API_BASE}/calendar/sync`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${authToken}`,
+            },
+          });
+
+          const data = await response.json();
+
+          if (data.success) {
+            document.getElementById("syncResult").innerHTML = `
+                        <div class="success">
+                            ✅ Calendar sync completed!<br>
+                            <strong>Events Added:</strong> ${data.data.summary.eventsAdded}<br>
+                            <strong>Events Updated:</strong> ${data.data.summary.eventsUpdated}<br>
+                            <strong>Conflicts Resolved:</strong> ${data.data.summary.conflictsResolved}<br>
+                            <strong>Last Sync:</strong> ${data.data.lastSync}
+                        </div>
+                    `;
+            log(
+              `✅ Calendar sync completed - Added: ${data.data.summary.eventsAdded}, Updated: ${data.data.summary.eventsUpdated}, Conflicts: ${data.data.summary.conflictsResolved}`
+            );
+          } else {
+            document.getElementById("syncResult").innerHTML =
+              `<div class="error">❌ Calendar sync failed: ${data.message}</div>`;
+            log(`❌ Calendar sync failed: ${data.message}`);
+          }
+        } catch (error) {
+          document.getElementById("syncResult").innerHTML =
+            `<div class="error">❌ Error: ${error.message}</div>`;
+          log(`❌ Calendar sync error: ${error.message}`);
+        }
+      }
+
+      async function checkSyncStatus() {
+        if (!authToken) {
+          alert("Please authenticate first");
+          return;
+        }
+
+        try {
+          log("📊 Checking sync status...");
+
+          const response = await fetch(`${API_BASE}/calendar/sync/status`, {
+            headers: { Authorization: `Bearer ${authToken}` },
+          });
+
+          const data = await response.json();
+
+          if (data.success) {
+            const statusHtml = `
+                        <div class="info">
+                            📊 Sync Status:<br>
+                            <strong>Last Sync:</strong> ${data.data.lastSync || "Never"}<br>
+                            <strong>Sync In Progress:</strong> ${data.data.syncInProgress ? "Yes" : "No"}<br>
+                            <strong>Needs Sync:</strong> ${data.data.needsSync ? "Yes" : "No"}<br>
+                            <strong>Recommendation:</strong> ${data.data.recommendation}
+                        </div>
+                    `;
+            document.getElementById("syncResult").innerHTML = statusHtml;
+            log(`📊 Sync status checked - Needs sync: ${data.data.needsSync}`);
+          }
+        } catch (error) {
+          log(`❌ Sync status error: ${error.message}`);
+        }
+      }
+
+      async function checkConflicts() {
+        if (!authToken) {
+          alert("Please authenticate first");
+          return;
+        }
+
+        try {
+          const date = document.getElementById("meetingDate").value;
+          const time = document.getElementById("meetingTime").value;
+          const duration = document.getElementById("duration").value;
+
+          log("🔍 Checking conflicts...");
+
+          const response = await fetch(
+            `${API_BASE}/calendar/conflicts?date=${date}&time=${time}&duration=${duration}`,
+            {
+              headers: { Authorization: `Bearer ${authToken}` },
+            }
+          );
+
+          const data = await response.json();
+
+          if (data.success) {
+            const conflictHtml = `
+                        <div class="${data.data.hasConflicts ? "error" : "success"}">
+                            🔍 Conflict Check:<br>
+                            <strong>Has Conflicts:</strong> ${data.data.hasConflicts ? "Yes" : "No"}<br>
+                            <strong>Conflict Count:</strong> ${data.data.conflictCount}<br>
+                            <strong>Message:</strong> ${data.data.message}<br>
+                            <strong>Recommendation:</strong> ${data.data.recommendation}
+                        </div>
+                    `;
+            document.getElementById("syncResult").innerHTML = conflictHtml;
+            log(
+              `🔍 Conflicts checked - Has conflicts: ${data.data.hasConflicts}, Count: ${data.data.conflictCount}`
+            );
+          }
+        } catch (error) {
+          log(`❌ Conflict check error: ${error.message}`);
+        }
+      }
+
+      async function getCalendarEvents() {
+        if (!authToken) {
+          alert("Please authenticate first");
+          return;
+        }
+
+        try {
+          log("📋 Fetching calendar events...");
+
+          const response = await fetch(`${API_BASE}/calendar/events`, {
+            headers: { Authorization: `Bearer ${authToken}` },
+          });
+
+          const data = await response.json();
+
+          if (data.success) {
+            const events = data.data.events;
+            let eventsHtml = `<div class="info">📋 Calendar Events (${events.length}):<br>`;
+
+            events.forEach((event) => {
+              eventsHtml += `
+                            <strong>${event.title}</strong> - ${event.date} ${event.time} (${event.duration}min)<br>
+                            Status: ${event.status}, Attendees: ${event.attendees.length}<br><br>
+                        `;
+            });
+
+            eventsHtml += "</div>";
+            document.getElementById("eventsResult").innerHTML = eventsHtml;
+            log(`📋 Retrieved ${events.length} calendar events`);
+          } else {
+            document.getElementById("eventsResult").innerHTML =
+              `<div class="error">❌ Failed to get events: ${data.message}</div>`;
+            log(`❌ Failed to get events: ${data.message}`);
+          }
+        } catch (error) {
+          document.getElementById("eventsResult").innerHTML =
+            `<div class="error">❌ Error: ${error.message}</div>`;
+          log(`❌ Get events error: ${error.message}`);
+        }
+      }
+    </script>
+  </body>
+</html>

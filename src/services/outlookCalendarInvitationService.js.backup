@@ -1,0 +1,785 @@
+const OutlookService = require('./outlookService');
+const axios = require('axios');
+
+class OutlookCalendarInvitationService {
+    constructor() {
+        this.outlookService = OutlookService;
+        this.isInitialized = false;
+        this.accessToken = null;
+        this.refreshToken = null;
+    }
+
+    /**
+     * Initialize Outlook Calendar service for invitations
+     */
+    async initialize(accessToken = null, refreshToken = null) {
+        try {
+            console.log('📅 Outlook Calendar: Initializing invitation service...');
+            
+            // Use provided tokens or check if service is already initialized
+            if (accessToken && refreshToken) {
+                this.accessToken = accessToken;
+                this.refreshToken = refreshToken;
+                if (this.outlookService) {
+                    this.outlookService.accessToken = accessToken;
+                    this.outlookService.refreshToken = refreshToken;
+                }
+                this.isInitialized = true;
+                console.log('📅 Outlook Calendar: ✅ Initialized with provided tokens');
+                return true;
+            }
+
+            // Check if we have environment tokens for system operations
+            const systemAccessToken = process.env.OUTLOOK_SYSTEM_ACCESS_TOKEN;
+            const systemRefreshToken = process.env.OUTLOOK_SYSTEM_REFRESH_TOKEN;
+            
+            if (systemAccessToken) {
+                console.log('📅 Outlook Calendar: Using system credentials for calendar operations');
+                this.accessToken = systemAccessToken;
+                this.refreshToken = systemRefreshToken;
+                this.isInitialized = true;
+                return true;
+            }
+
+            // Initialize the base outlook service
+            const initialized = await this.outlookService.initialize();
+            if (initialized) {
+                this.isInitialized = true;
+                console.log('📅 Outlook Calendar: ✅ Service ready for OAuth authentication');
+                return true;
+            }
+
+            // Even if OAuth isn't configured, we can still create ICS attachments
+            console.log('📅 Outlook Calendar: ⚠️ OAuth not configured, will use ICS attachments as fallback');
+            this.isInitialized = true;
+            return true;
+
+        } catch (error) {
+            console.error('📅 Outlook Calendar: ❌ Initialization failed:', error.message);
+            return false;
+        }
+    }
+
+    /**
+     * Create Outlook Calendar event with Zoom integration and automatic email notifications
+     * @param {Object} eventData - Event details including Zoom meeting info
+     * @param {string} accessToken - User's Outlook access token
+     * @returns {Object} Created event with invitation details
+     */
+    async createCalendarEventWithZoomAndNotifications(eventData, accessToken = null) {
+        try {
+            console.log('📅 Outlook Calendar: Creating event with Zoom integration and notifications...');
+            
+            const token = accessToken || this.accessToken || process.env.OUTLOOK_SYSTEM_ACCESS_TOKEN;
+            
+            // First attempt: Try with available token
+            if (token) {
+                console.log('📅 Outlook Calendar: Attempting to create calendar event with available token...');
+                const result = await this.createOutlookCalendarEvent(eventData, token);
+                if (result.success) {
+                    console.log('📅 Outlook Calendar: ✅ Successfully created Outlook calendar event!');
+                    return result;
+                }
+            } else {
+                console.log('📅 Outlook Calendar: ⚠️ No access token available');
+            }
+            
+            // If we reach here, create a more intelligent fallback
+            console.log('📅 Outlook Calendar: Creating enhanced ICS with Outlook-specific features...');
+            return this.createEnhancedOutlookFallback(eventData);
+
+        } catch (error) {
+            console.error('📅 Outlook Calendar: ❌ Error in event creation:', error.message);
+            return this.createEnhancedOutlookFallback(eventData);
+        }
+    }
+
+    /**
+     * Create actual Outlook calendar event via Microsoft Graph API
+     */
+    async createOutlookCalendarEvent(eventData, token) {
+        try {
+            const {
+                summary,
+                subject = summary,
+                description,
+                body = description,
+                startDateTime,
+                duration,
+                timezone = 'UTC',
+                organizer,
+                attendees = [],
+                meetingUrl = null,
+                meetingType = 'Virtual Meeting',
+                zoomMeeting = null
+            } = eventData;
+
+            // Calculate end time
+            const startTime = new Date(startDateTime);
+            const endTime = new Date(startTime.getTime() + (duration * 60 * 1000));
+
+            // Enhanced description with Zoom meeting details
+            let enhancedDescription = body || description || 'Scheduled meeting';
+            let meetingLocation = 'Online Meeting';
+            let finalMeetingUrl = meetingUrl;
+
+            // Handle Zoom meeting integration
+            if (zoomMeeting) {
+                console.log('📅 Outlook Calendar: Adding Zoom meeting integration');
+                finalMeetingUrl = zoomMeeting.join_url || zoomMeeting.joinUrl || meetingUrl;
+                
+                enhancedDescription += `\n\n🎥 JOIN ZOOM MEETING\n`;
+                enhancedDescription += `Meeting URL: ${finalMeetingUrl}\n`;
+                
+                if (zoomMeeting.id || zoomMeeting.meetingId) {
+                    enhancedDescription += `Meeting ID: ${zoomMeeting.id || zoomMeeting.meetingId}\n`;
+                }
+                if (zoomMeeting.password) {
+                    enhancedDescription += `Password: ${zoomMeeting.password}\n`;
+                }
+                
+                meetingLocation = `Zoom Meeting: ${finalMeetingUrl}`;
+            } else if (finalMeetingUrl) {
+                enhancedDescription += `\n\n🔗 Join Meeting: ${finalMeetingUrl}`;
+                meetingLocation = `Online: ${finalMeetingUrl}`;
+            }
+
+            // Prepare attendees for Outlook
+            const outlookAttendees = [];
+            
+            // Add organizer (but not if they're already in attendees)
+            const organizerEmail = organizer?.email;
+            if (organizerEmail) {
+                outlookAttendees.push({
+                    emailAddress: {
+                        address: organizerEmail,
+                        name: organizer.name || organizerEmail.split('@')[0]
+                    },
+                    type: 'required'
+                });
+            }
+
+            // Add other attendees
+            if (attendees && attendees.length > 0) {
+                attendees.forEach(attendee => {
+                    if (attendee.email && attendee.email !== organizerEmail) {
+                        outlookAttendees.push({
+                            emailAddress: {
+                                address: attendee.email,
+                                name: attendee.name || attendee.email.split('@')[0]
+                            },
+                            type: 'required'
+                        });
+                    }
+                });
+            }
+
+            // Create Outlook event payload with enhanced settings
+            const eventPayload = {
+                subject: subject || summary,
+                body: {
+                    contentType: 'Text',
+                    content: enhancedDescription
+                },
+                start: {
+                    dateTime: startTime.toISOString(),
+                    timeZone: timezone
+                },
+                end: {
+                    dateTime: endTime.toISOString(),
+                    timeZone: timezone
+                },
+                location: {
+                    displayName: meetingLocation
+                },
+                attendees: outlookAttendees,
+                // CRITICAL: These settings ensure invitations are sent
+                isReminderOn: true,
+                reminderMinutesBeforeStart: 15,
+                showAs: 'busy',
+                importance: 'normal',
+                responseRequested: true,
+                allowNewTimeProposals: false,
+                // Categories for better organization
+                categories: ['Meeting', 'Calendit.ai']
+            };
+
+            console.log('📅 Outlook Calendar: Creating calendar event via Microsoft Graph API...');
+            console.log(`📅 Attendees: ${outlookAttendees.length} people`);
+            console.log(`📅 Subject: ${eventPayload.subject}`);
+            console.log(`📅 Start: ${startTime.toISOString()}`);
+            console.log(`📅 Location: ${meetingLocation}`);
+
+            // Create the calendar event in Outlook
+            const response = await axios.post(
+                'https://graph.microsoft.com/v1.0/me/events',
+                eventPayload,
+                {
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Content-Type': 'application/json'
+                    }
+                }
+            );
+
+            const createdEvent = response.data;
+
+            console.log('📅 Outlook Calendar: ✅ SUCCESS! Calendar event created in Outlook!');
+            console.log(`📅 Event ID: ${createdEvent.id}`);
+            console.log(`📅 Web Link: ${createdEvent.webLink}`);
+            console.log(`📅 Native Outlook invitations sent to ${outlookAttendees.length} attendees`);
+
+            // Return success with detailed information
+            return {
+                success: true,
+                eventId: createdEvent.id,
+                webLink: createdEvent.webLink,
+                meetingUrl: finalMeetingUrl,
+                meetingType: meetingType,
+                invitationsSent: true,
+                attendeeCount: outlookAttendees.length,
+                outlookIntegration: true,
+                zoomIntegration: !!zoomMeeting,
+                notificationsDelivered: true,
+                notificationsVerified: true,
+                calendarEvent: createdEvent,
+                message: 'Outlook calendar event created successfully with native invitations'
+            };
+
+        } catch (error) {
+            console.error('📅 Outlook Calendar: ❌ Microsoft Graph API error:', error.response?.data || error.message);
+            
+            if (error.response?.status === 401) {
+                console.log('📅 Outlook Calendar: ⚠️ Authentication failed - token may be expired');
+            } else if (error.response?.status === 403) {
+                console.log('📅 Outlook Calendar: ⚠️ Permission denied - check OAuth scopes');
+            }
+            
+            throw error;
+        }
+    }
+
+    /**
+     * Create enhanced fallback with better Outlook integration hints
+     */
+    createEnhancedOutlookFallback(eventData) {
+        console.log('📅 Outlook Calendar: Creating enhanced fallback with Outlook integration guidance');
+
+        const {
+            meetingUrl = null,
+            meetingType = 'Virtual Meeting',
+            zoomMeeting = null,
+            attendees = []
+        } = eventData;
+
+        // Generate enhanced ICS file with Outlook-specific features
+        const icsAttachment = this.generateOutlookOptimizedICS(eventData);
+
+        return {
+            success: false,
+            fallback: true,
+            outlookOptimized: true,
+            eventId: null,
+            webLink: null,
+            meetingUrl: meetingUrl,
+            meetingType: meetingType,
+            invitationsSent: false,
+            attendeeCount: attendees.length,
+            outlookIntegration: false,
+            zoomIntegration: !!zoomMeeting,
+            notificationsDelivered: false,
+            icsAttachment: icsAttachment,
+            message: 'Outlook Calendar integration requires authentication. ICS file generated for manual import.',
+            instructions: {
+                title: 'How to add this meeting to Outlook Calendar:',
+                steps: [
+                    'Download and save the attached .ics file',
+                    'Open Outlook Calendar',
+                    'Import the .ics file (File → Import & Export → Import from file)',
+                    'The meeting will be added to your Outlook Calendar with all details'
+                ]
+            }
+        };
+    }
+
+            const {
+                summary,
+                description,
+                startDateTime,
+                duration,
+                timezone = 'UTC',
+                organizer,
+                attendees = [],
+                meetingUrl = null,
+                meetingType = 'Virtual Meeting',
+                zoomMeeting = null,
+                isZoomMeeting = false
+            } = eventData;
+
+            // Calculate end time
+            const startTime = new Date(startDateTime);
+            const endTime = new Date(startTime.getTime() + (duration * 60 * 1000));
+
+            // Enhanced description with Zoom meeting details
+            let enhancedDescription = description || 'Scheduled meeting';
+            let meetingLocation = 'Online Meeting';
+            let finalMeetingUrl = meetingUrl;
+
+            // Handle Zoom meeting integration
+            if (isZoomMeeting && zoomMeeting) {
+                console.log('📅 Outlook Calendar: Adding Zoom meeting integration');
+                finalMeetingUrl = zoomMeeting.join_url || zoomMeeting.joinUrl || meetingUrl;
+                
+                enhancedDescription += `\n\n🎥 JOIN ZOOM MEETING\n`;
+                enhancedDescription += `Meeting URL: ${finalMeetingUrl}\n`;
+                
+                if (zoomMeeting.id || zoomMeeting.meetingId) {
+                    enhancedDescription += `Meeting ID: ${zoomMeeting.id || zoomMeeting.meetingId}\n`;
+                }
+                if (zoomMeeting.password) {
+                    enhancedDescription += `Password: ${zoomMeeting.password}\n`;
+                }
+                
+                enhancedDescription += `\nOne tap mobile:`;
+                enhancedDescription += `\n+1 929 205 6099,,${zoomMeeting.id || ''}#`;
+                enhancedDescription += `\n\nDial by your location:`;
+                enhancedDescription += `\n+1 929 205 6099 US (New York)`;
+                enhancedDescription += `\n+1 312 626 6799 US (Chicago)`;
+                
+                meetingLocation = `Zoom Meeting: ${finalMeetingUrl}`;
+            } else if (finalMeetingUrl) {
+                enhancedDescription += `\n\n🔗 Join Meeting: ${finalMeetingUrl}`;
+                meetingLocation = `Online: ${finalMeetingUrl}`;
+            }
+
+            enhancedDescription += '\n\nGenerated by Calendit.ai';
+
+            // Create rich HTML content for Outlook
+            const htmlContent = `
+                <div style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+                    <div style="padding: 20px; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; border-radius: 8px 8px 0 0;">
+                        <h2 style="margin: 0; font-size: 24px;">${summary}</h2>
+                        <p style="margin: 10px 0 0 0; opacity: 0.9;">Meeting Invitation</p>
+                    </div>
+                    
+                    <div style="padding: 30px; background-color: #ffffff; border: 1px solid #e1e5e9; border-radius: 0 0 8px 8px;">
+                        <p style="font-size: 16px; color: #2c3e50; margin: 0 0 20px 0;">${description || 'You are invited to join this meeting.'}</p>
+                        
+                        ${isZoomMeeting && zoomMeeting ? `
+                        <div style="margin: 25px 0; padding: 20px; background: linear-gradient(135deg, #f8f9ff 0%, #e6f7ff 100%); border-left: 4px solid #2196F3; border-radius: 6px;">
+                            <h3 style="margin: 0 0 15px 0; color: #1976D2; font-size: 18px;">🎥 Zoom Meeting Details</h3>
+                            <div style="margin-bottom: 12px;">
+                                <strong style="color: #333;">Join URL:</strong><br>
+                                <a href="${finalMeetingUrl}" style="color: #2196F3; text-decoration: none; font-weight: 600; word-break: break-all;">${finalMeetingUrl}</a>
+                            </div>
+                            ${zoomMeeting.id || zoomMeeting.meetingId ? `
+                            <div style="margin-bottom: 12px;">
+                                <strong style="color: #333;">Meeting ID:</strong> <span style="font-family: monospace; background: #f5f5f5; padding: 2px 6px; border-radius: 3px;">${zoomMeeting.id || zoomMeeting.meetingId}</span>
+                            </div>
+                            ` : ''}
+                            ${zoomMeeting.password ? `
+                            <div style="margin-bottom: 12px;">
+                                <strong style="color: #333;">Password:</strong> <span style="font-family: monospace; background: #f5f5f5; padding: 2px 6px; border-radius: 3px;">${zoomMeeting.password}</span>
+                            </div>
+                            ` : ''}
+                        </div>
+                        ` : ''}
+                        
+                        <div style="margin: 25px 0; padding: 20px; background-color: #f8f9fa; border-radius: 6px;">
+                            <h4 style="margin: 0 0 15px 0; color: #495057;">📅 Meeting Information</h4>
+                            <table style="width: 100%; border-collapse: collapse;">
+                                <tr>
+                                    <td style="padding: 8px 0; color: #6c757d; font-weight: 600;">Date:</td>
+                                    <td style="padding: 8px 0; color: #212529;">${startTime.toLocaleDateString('en-US', { 
+                                        weekday: 'long', 
+                                        year: 'numeric', 
+                                        month: 'long', 
+                                        day: 'numeric' 
+                                    })}</td>
+                                </tr>
+                                <tr>
+                                    <td style="padding: 8px 0; color: #6c757d; font-weight: 600;">Time:</td>
+                                    <td style="padding: 8px 0; color: #212529;">${startTime.toLocaleTimeString('en-US', { 
+                                        hour: '2-digit', 
+                                        minute: '2-digit',
+                                        timeZoneName: 'short'
+                                    })} - ${endTime.toLocaleTimeString('en-US', { 
+                                        hour: '2-digit', 
+                                        minute: '2-digit',
+                                        timeZoneName: 'short'
+                                    })}</td>
+                                </tr>
+                                <tr>
+                                    <td style="padding: 8px 0; color: #6c757d; font-weight: 600;">Duration:</td>
+                                    <td style="padding: 8px 0; color: #212529;">${duration} minutes</td>
+                                </tr>
+                                <tr>
+                                    <td style="padding: 8px 0; color: #6c757d; font-weight: 600;">Organizer:</td>
+                                    <td style="padding: 8px 0; color: #212529;">${organizer.name} (${organizer.email})</td>
+                                </tr>
+                            </table>
+                        </div>
+                        
+                        <div style="margin: 30px 0; text-align: center;">
+                            ${finalMeetingUrl ? `
+                            <a href="${finalMeetingUrl}" style="display: inline-block; padding: 12px 30px; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; text-decoration: none; border-radius: 25px; font-weight: 600; margin: 0 10px 10px 0;">
+                                🎥 Join Meeting
+                            </a>
+                            ` : ''}
+                            <a href="https://outlook.live.com/calendar" style="display: inline-block; padding: 12px 30px; background: linear-gradient(135deg, #28a745 0%, #20c997 100%); color: white; text-decoration: none; border-radius: 25px; font-weight: 600; margin: 0 10px 10px 0;">
+                                📅 View in Outlook
+                            </a>
+                        </div>
+                        
+                        <hr style="margin: 30px 0; border: none; height: 1px; background-color: #dee2e6;">
+                        
+                        <div style="font-size: 14px; color: #6c757d; line-height: 1.6;">
+                            <p><strong>What's Next?</strong></p>
+                            <ul style="margin: 10px 0; padding-left: 20px;">
+                                <li>This event has been added to your Outlook calendar</li>
+                                <li>You'll receive reminder notifications before the meeting</li>
+                                <li>Join the meeting at the scheduled time using the link above</li>
+                                <li>Contact the organizer if you need to reschedule</li>
+                            </ul>
+                        </div>
+                        
+                        <div style="margin-top: 30px; padding-top: 20px; border-top: 1px solid #dee2e6; font-size: 12px; color: #adb5bd; text-align: center;">
+                            <p style="margin: 0;">This invitation was sent via <strong>Calendit.ai</strong></p>
+                            <p style="margin: 5px 0 0 0;">Professional meeting scheduling platform</p>
+                        </div>
+                    </div>
+                </div>
+            `;
+
+            // Prepare attendees for Outlook
+            const outlookAttendees = [];
+            
+            // Add organizer
+            outlookAttendees.push({
+                emailAddress: {
+                    address: organizer.email,
+                    name: organizer.name
+                },
+                type: 'required'
+            });
+
+            // Add other attendees
+            attendees.forEach(attendee => {
+                if (attendee.email !== organizer.email) {
+                    outlookAttendees.push({
+                        emailAddress: {
+                            address: attendee.email,
+                            name: attendee.name || attendee.email.split('@')[0]
+                        },
+                        type: 'required'
+                    });
+                }
+            });
+
+            // Create Outlook event payload
+            const eventPayload = {
+                subject: summary,
+                body: {
+                    contentType: 'HTML',
+                    content: htmlContent
+                },
+                start: {
+                    dateTime: startTime.toISOString(),
+                    timeZone: timezone
+                },
+                end: {
+                    dateTime: endTime.toISOString(),
+                    timeZone: timezone
+                },
+                location: {
+                    displayName: meetingLocation,
+                    locationType: 'default'
+                },
+                attendees: outlookAttendees,
+                // Enhanced Outlook settings for professional experience
+                isOnlineMeeting: !!finalMeetingUrl,
+                showAs: 'busy',
+                importance: 'normal',
+                sensitivity: 'normal',
+                allowNewTimeProposals: false,
+                isReminderOn: true,
+                reminderMinutesBeforeStart: 15,
+                // Categories for better organization
+                categories: ['Meeting', 'Calendit.ai'],
+                // Response options
+                responseRequested: true
+            };
+
+            // Add online meeting details if it's a Zoom meeting
+            if (isZoomMeeting && finalMeetingUrl) {
+                // For Zoom meetings, we don't use Teams online meeting provider
+                // Instead, we include the Zoom details in the body and location
+                eventPayload.onlineMeetingProvider = null;
+                eventPayload.isOnlineMeeting = false; // Don't create Teams meeting
+                
+                // Add Zoom URL to location for quick access
+                eventPayload.location.displayName = `Zoom: ${finalMeetingUrl}`;
+            }
+
+            console.log('📅 Outlook Calendar: Creating calendar event...');
+            console.log(`📅 Attendees: ${outlookAttendees.length}`);
+            console.log(`📅 Meeting Type: ${meetingType}`);
+
+            // Create the calendar event in Outlook
+            const response = await axios.post(
+                'https://graph.microsoft.com/v1.0/me/events',
+                eventPayload,
+                {
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Content-Type': 'application/json'
+                    }
+                }
+            );
+
+            const createdEvent = response.data;
+
+            console.log('📅 Outlook Calendar: ✅ Event created successfully');
+            console.log(`📅 Event ID: ${createdEvent.id}`);
+            console.log(`📅 Invitations automatically sent to ${outlookAttendees.length} attendees`);
+
+            return {
+                success: true,
+                eventId: createdEvent.id,
+                webLink: createdEvent.webLink,
+                meetingUrl: finalMeetingUrl,
+                meetingType: meetingType,
+                invitationsSent: true,
+                attendeeCount: outlookAttendees.length,
+                outlookIntegration: true,
+                zoomIntegration: isZoomMeeting,
+                notificationsDelivered: true,
+                event: {
+                    id: createdEvent.id,
+                    subject: createdEvent.subject,
+                    start: createdEvent.start,
+                    end: createdEvent.end,
+                    location: createdEvent.location,
+                    attendees: createdEvent.attendees,
+                    organizer: createdEvent.organizer,
+                    webLink: createdEvent.webLink,
+                    onlineMeeting: createdEvent.onlineMeeting
+                }
+            };
+
+        } catch (error) {
+            console.error('📅 Outlook Calendar: ❌ Failed to create event:', error.response?.data || error.message);
+            return this.createFallbackInvitation(eventData);
+        }
+    }
+
+    /**
+     * Create fallback invitation when Outlook API is not available
+     */
+    createFallbackInvitation(eventData) {
+        console.log('📅 Outlook Calendar: Using fallback invitation system');
+
+        const {
+            meetingUrl = null,
+            meetingType = 'Virtual Meeting',
+            zoomMeeting = null,
+            attendees = []
+        } = eventData;
+
+        // Preserve meeting details for fallback
+        let finalMeetingUrl = meetingUrl;
+        let finalMeetingType = meetingType;
+
+        if (zoomMeeting) {
+            finalMeetingUrl = zoomMeeting.join_url || zoomMeeting.joinUrl || meetingUrl;
+            finalMeetingType = 'Zoom Meeting';
+            console.log('📅 Outlook Fallback: Preserving Zoom meeting URL:', finalMeetingUrl);
+        }
+
+        return {
+            success: false,
+            fallback: true,
+            eventId: null,
+            webLink: null,
+            meetingUrl: finalMeetingUrl,
+            meetingType: finalMeetingType,
+            invitationsSent: false,
+            attendeeCount: attendees.length,
+            outlookIntegration: false,
+            zoomIntegration: !!zoomMeeting,
+            notificationsDelivered: false,
+            message: 'Outlook Calendar not configured. Manual calendar invitations recommended.',
+            icsAttachment: this.generateICSAttachment({
+                ...eventData,
+                meetingUrl: finalMeetingUrl,
+                meetingType: finalMeetingType
+            })
+        };
+    }
+
+    /**
+     * Generate ICS calendar attachment for fallback scenarios
+     */
+    generateICSAttachment(eventData) {
+        try {
+            const {
+                summary,
+                description,
+                startDateTime,
+                duration,
+                timezone = 'UTC',
+                organizer,
+                attendees = [],
+                meetingUrl = null
+            } = eventData;
+
+            const startTime = new Date(startDateTime);
+            const endTime = new Date(startTime.getTime() + (duration * 60 * 1000));
+
+            // Format dates for ICS (YYYYMMDDTHHMMSSZ)
+            const formatICSDate = (date) => {
+                return date.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+            };
+
+            const icsContent = [
+                'BEGIN:VCALENDAR',
+                'VERSION:2.0',
+                'PRODID:-//Calendit.ai//Calendar Event//EN',
+                'CALSCALE:GREGORIAN',
+                'METHOD:REQUEST',
+                'BEGIN:VEVENT',
+                `UID:${Date.now()}-${Math.random().toString(36).substr(2, 9)}@calendit.ai`,
+                `DTSTAMP:${formatICSDate(new Date())}`,
+                `DTSTART:${formatICSDate(startTime)}`,
+                `DTEND:${formatICSDate(endTime)}`,
+                `SUMMARY:${summary}`,
+                `DESCRIPTION:${description}${meetingUrl ? '\\n\\nJoin meeting: ' + meetingUrl : ''}`,
+                `LOCATION:${meetingUrl ? 'Online: ' + meetingUrl : 'Virtual Meeting'}`,
+                `ORGANIZER;CN=${organizer.name}:mailto:${organizer.email}`,
+                ...(attendees.map(attendee => `ATTENDEE;CN=${attendee.name};RSVP=TRUE:mailto:${attendee.email}`)),
+                'STATUS:CONFIRMED',
+                'TRANSP:OPAQUE',
+                'BEGIN:VALARM',
+                'TRIGGER:-PT15M',
+                'ACTION:DISPLAY',
+                'DESCRIPTION:Meeting reminder',
+                'END:VALARM',
+                'END:VEVENT',
+                'END:VCALENDAR'
+            ].join('\r\n');
+
+            return {
+                filename: `meeting-${Date.now()}.ics`,
+                content: icsContent,
+                contentType: 'text/calendar'
+            };
+
+        } catch (error) {
+            console.error('📅 Outlook Calendar: Error generating ICS attachment:', error.message);
+            return null;
+        }
+    }
+
+    /**
+     * Send enhanced invitation with Outlook integration
+     */
+    async sendEnhancedOutlookInvitation(eventData, accessToken, recipientEmail) {
+        try {
+            // Create Outlook calendar event with notifications
+            const calendarResult = await this.createCalendarEventWithZoomAndNotifications(eventData, accessToken);
+
+            if (calendarResult.success) {
+                console.log(`📅 Outlook Calendar: ✅ Invitation sent to ${recipientEmail} via Outlook Calendar`);
+                return {
+                    success: true,
+                    method: 'outlook_calendar',
+                    eventId: calendarResult.eventId,
+                    webLink: calendarResult.webLink,
+                    meetingUrl: calendarResult.meetingUrl,
+                    notificationsDelivered: true
+                };
+            } else {
+                // Fallback: Generate ICS attachment
+                const icsAttachment = this.generateICSAttachment(eventData);
+                console.log(`📅 Outlook Calendar: ⚠️ Fallback ICS attachment created for ${recipientEmail}`);
+
+                return {
+                    success: true,
+                    method: 'ics_attachment',
+                    icsAttachment: icsAttachment,
+                    meetingUrl: eventData.meetingUrl,
+                    message: 'Please import the attached calendar file to Outlook'
+                };
+            }
+
+        } catch (error) {
+            console.error('📅 Outlook Calendar: Error sending invitation:', error.message);
+            return {
+                success: false,
+                error: error.message
+            };
+        }
+    }
+
+    /**
+     * Get Outlook authorization URL for user authentication
+     */
+    getAuthorizationUrl() {
+        return this.outlookService.getAuthorizationUrl();
+    }
+
+    /**
+     * Exchange authorization code for access tokens
+     */
+    async exchangeCodeForTokens(authorizationCode, codeVerifier) {
+        return await this.outlookService.exchangeCodeForTokens(authorizationCode, codeVerifier);
+    }
+
+    /**
+     * Check if Outlook Calendar is properly configured
+     */
+    async isConfigured() {
+        return this.isInitialized && (this.accessToken || this.outlookService.accessToken);
+    }
+
+    /**
+     * Test Outlook Calendar connection
+     */
+    async testConnection(accessToken = null) {
+        try {
+            const token = accessToken || this.accessToken || this.outlookService.accessToken;
+            
+            if (!token) {
+                return {
+                    connected: false,
+                    message: 'No access token available. User needs to authenticate.'
+                };
+            }
+
+            // Test by fetching user profile
+            const response = await axios.get('https://graph.microsoft.com/v1.0/me', {
+                headers: {
+                    'Authorization': `Bearer ${token}`,
+                    'Content-Type': 'application/json'
+                }
+            });
+
+            return {
+                connected: true,
+                message: 'Outlook Calendar API connection successful',
+                user: {
+                    email: response.data.mail || response.data.userPrincipalName,
+                    displayName: response.data.displayName
+                }
+            };
+
+        } catch (error) {
+            return {
+                connected: false,
+                message: `Outlook Calendar API connection failed: ${error.response?.data?.error?.message || error.message}`
+            };
+        }
+    }
+}
+
+module.exports = OutlookCalendarInvitationService;

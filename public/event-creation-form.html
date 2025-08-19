@@ -1,0 +1,910 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Create New Event - MeetSlot.ai</title>
+    <style>
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+
+      body {
+        font-family:
+          -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+          "Helvetica Neue", Arial, sans-serif;
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        min-height: 100vh;
+        padding: 20px;
+      }
+
+      .container {
+        max-width: 800px;
+        margin: 0 auto;
+        background: white;
+        border-radius: 20px;
+        box-shadow: 0 20px 40px rgba(0, 0, 0, 0.1);
+        overflow: hidden;
+      }
+
+      .header {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        padding: 40px;
+        text-align: center;
+        color: white;
+      }
+
+      .header h1 {
+        font-size: 2.5rem;
+        font-weight: 700;
+        margin-bottom: 10px;
+      }
+
+      .header p {
+        font-size: 1.1rem;
+        opacity: 0.9;
+      }
+
+      .form-container {
+        padding: 40px;
+      }
+
+      .form-section {
+        margin-bottom: 40px;
+      }
+
+      .section-title {
+        font-size: 1.3rem;
+        font-weight: 600;
+        color: #2d3748;
+        margin-bottom: 20px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .section-icon {
+        width: 24px;
+        height: 24px;
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        border-radius: 6px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: white;
+        font-size: 14px;
+      }
+
+      .form-group {
+        margin-bottom: 24px;
+      }
+
+      .form-group.two-column {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 20px;
+      }
+
+      label {
+        display: block;
+        font-weight: 600;
+        color: #374151;
+        margin-bottom: 8px;
+        font-size: 0.95rem;
+      }
+
+      .required {
+        color: #ef4444;
+      }
+
+      input,
+      select,
+      textarea {
+        width: 100%;
+        padding: 12px 16px;
+        border: 2px solid #e5e7eb;
+        border-radius: 10px;
+        font-size: 1rem;
+        transition: all 0.2s ease;
+        background: #fafafa;
+      }
+
+      input:focus,
+      select:focus,
+      textarea:focus {
+        outline: none;
+        border-color: #667eea;
+        background: white;
+        box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+      }
+
+      textarea {
+        resize: vertical;
+        min-height: 100px;
+      }
+
+      .attendees-container {
+        border: 2px dashed #d1d5db;
+        border-radius: 10px;
+        padding: 20px;
+        background: #f9fafb;
+      }
+
+      .attendee-item {
+        display: grid;
+        grid-template-columns: 1fr 1fr auto;
+        gap: 12px;
+        align-items: end;
+        margin-bottom: 16px;
+        padding: 16px;
+        background: white;
+        border-radius: 8px;
+        border: 1px solid #e5e7eb;
+      }
+
+      .add-attendee-btn {
+        background: #667eea;
+        color: white;
+        border: none;
+        padding: 10px 20px;
+        border-radius: 8px;
+        cursor: pointer;
+        font-weight: 600;
+        transition: background-color 0.2s ease;
+      }
+
+      .add-attendee-btn:hover {
+        background: #5a67d8;
+      }
+
+      .remove-attendee-btn {
+        background: #ef4444;
+        color: white;
+        border: none;
+        padding: 8px 12px;
+        border-radius: 6px;
+        cursor: pointer;
+        font-size: 0.9rem;
+      }
+
+      .remove-attendee-btn:hover {
+        background: #dc2626;
+      }
+
+      .location-type {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+        gap: 16px;
+        margin-bottom: 20px;
+      }
+
+      .location-option {
+        position: relative;
+      }
+
+      .location-option input[type="radio"] {
+        position: absolute;
+        opacity: 0;
+        width: 100%;
+        height: 100%;
+        cursor: pointer;
+      }
+
+      .location-option label {
+        display: block;
+        padding: 20px;
+        border: 2px solid #e5e7eb;
+        border-radius: 10px;
+        text-align: center;
+        cursor: pointer;
+        transition: all 0.2s ease;
+        background: #fafafa;
+      }
+
+      .location-option input[type="radio"]:checked + label {
+        border-color: #667eea;
+        background: #f0f4ff;
+        color: #667eea;
+      }
+
+      .location-icon {
+        font-size: 2rem;
+        margin-bottom: 8px;
+      }
+
+      .submit-btn {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        color: white;
+        border: none;
+        padding: 16px 32px;
+        border-radius: 12px;
+        font-size: 1.1rem;
+        font-weight: 600;
+        cursor: pointer;
+        width: 100%;
+        transition: all 0.2s ease;
+      }
+
+      .submit-btn:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 10px 25px rgba(102, 126, 234, 0.3);
+      }
+
+      .submit-btn:disabled {
+        opacity: 0.6;
+        cursor: not-allowed;
+        transform: none;
+      }
+
+      .error-message {
+        color: #ef4444;
+        font-size: 0.9rem;
+        margin-top: 8px;
+        display: none;
+      }
+
+      .success-message {
+        background: #10b981;
+        color: white;
+        padding: 16px;
+        border-radius: 10px;
+        margin-bottom: 20px;
+        display: none;
+      }
+
+      .loading {
+        display: none;
+        text-align: center;
+        padding: 20px;
+      }
+
+      .spinner {
+        border: 3px solid #f3f3f3;
+        border-top: 3px solid #667eea;
+        border-radius: 50%;
+        width: 40px;
+        height: 40px;
+        animation: spin 1s linear infinite;
+        margin: 0 auto 16px;
+      }
+
+      @keyframes spin {
+        0% {
+          transform: rotate(0deg);
+        }
+        100% {
+          transform: rotate(360deg);
+        }
+      }
+
+      .timezone-info {
+        background: #eff6ff;
+        border: 1px solid #bfdbfe;
+        border-radius: 8px;
+        padding: 12px;
+        margin-top: 8px;
+        font-size: 0.9rem;
+        color: #1e40af;
+      }
+
+      @media (max-width: 768px) {
+        .form-group.two-column {
+          grid-template-columns: 1fr;
+        }
+
+        .attendee-item {
+          grid-template-columns: 1fr;
+          gap: 8px;
+        }
+
+        .location-type {
+          grid-template-columns: 1fr;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <div class="header">
+        <h1>🎯 Create New Event</h1>
+        <p>Schedule a professional meeting with timezone support</p>
+      </div>
+
+      <div class="form-container">
+        <div class="success-message" id="successMessage">
+          Event created successfully! 🎉
+        </div>
+
+        <form id="eventForm">
+          <!-- Basic Information -->
+          <div class="form-section">
+            <div class="section-title">
+              <div class="section-icon">📋</div>
+              Basic Information
+            </div>
+
+            <div class="form-group">
+              <label for="title"
+                >Event Title <span class="required">*</span></label
+              >
+              <input
+                type="text"
+                id="title"
+                name="title"
+                required
+                maxlength="200"
+                placeholder="e.g., Product Strategy Meeting"
+              />
+              <div class="error-message" id="titleError"></div>
+            </div>
+
+            <div class="form-group">
+              <label for="description">Description</label>
+              <textarea
+                id="description"
+                name="description"
+                maxlength="1000"
+                placeholder="Meeting agenda, notes, or additional information..."
+              ></textarea>
+            </div>
+          </div>
+
+          <!-- Date & Time -->
+          <div class="form-section">
+            <div class="section-title">
+              <div class="section-icon">🕐</div>
+              Date & Time
+            </div>
+
+            <div class="form-group">
+              <label for="timezone"
+                >Timezone <span class="required">*</span></label
+              >
+              <select id="timezone" name="timezone" required>
+                <option value="">Select timezone...</option>
+              </select>
+              <div
+                class="timezone-info"
+                id="timezoneInfo"
+                style="display: none"
+              >
+                Current time in selected timezone:
+                <span id="currentTime"></span>
+              </div>
+            </div>
+
+            <div class="form-group two-column">
+              <div>
+                <label for="date">Date <span class="required">*</span></label>
+                <input type="date" id="date" name="date" required />
+                <div class="error-message" id="dateError"></div>
+              </div>
+              <div>
+                <label for="time">Time <span class="required">*</span></label>
+                <input type="time" id="time" name="time" required />
+                <div class="error-message" id="timeError"></div>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="duration"
+                >Duration (minutes) <span class="required">*</span></label
+              >
+              <select id="duration" name="duration" required>
+                <option value="15">15 minutes</option>
+                <option value="30" selected>30 minutes</option>
+                <option value="45">45 minutes</option>
+                <option value="60">1 hour</option>
+                <option value="90">1.5 hours</option>
+                <option value="120">2 hours</option>
+                <option value="180">3 hours</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Location -->
+          <div class="form-section">
+            <div class="section-title">
+              <div class="section-icon">📍</div>
+              Meeting Location
+            </div>
+
+            <div class="location-type">
+              <div class="location-option">
+                <input
+                  type="radio"
+                  id="videoCall"
+                  name="locationType"
+                  value="video-call"
+                  checked
+                />
+                <label for="videoCall">
+                  <div class="location-icon">📹</div>
+                  <div>Video Call</div>
+                  <small>Google Meet link will be generated</small>
+                </label>
+              </div>
+              <div class="location-option">
+                <input
+                  type="radio"
+                  id="inPerson"
+                  name="locationType"
+                  value="in-person"
+                />
+                <label for="inPerson">
+                  <div class="location-icon">🏢</div>
+                  <div>In Person</div>
+                  <small>Physical meeting location</small>
+                </label>
+              </div>
+              <div class="location-option">
+                <input
+                  type="radio"
+                  id="phoneCall"
+                  name="locationType"
+                  value="phone-call"
+                />
+                <label for="phoneCall">
+                  <div class="location-icon">📞</div>
+                  <div>Phone Call</div>
+                  <small>Dial-in details will be provided</small>
+                </label>
+              </div>
+            </div>
+
+            <div
+              class="form-group"
+              id="locationDetailsGroup"
+              style="display: none"
+            >
+              <label for="locationDetails" id="locationDetailsLabel"
+                >Location Details</label
+              >
+              <input
+                type="text"
+                id="locationDetails"
+                name="locationDetails"
+                placeholder="Enter location details..."
+              />
+            </div>
+          </div>
+
+          <!-- Attendees -->
+          <div class="form-section">
+            <div class="section-title">
+              <div class="section-icon">👥</div>
+              Attendees
+            </div>
+
+            <div class="attendees-container">
+              <div id="attendeesList">
+                <div class="attendee-item">
+                  <div>
+                    <label>Name</label>
+                    <input
+                      type="text"
+                      name="attendeeName[]"
+                      placeholder="John Doe"
+                    />
+                  </div>
+                  <div>
+                    <label>Email <span class="required">*</span></label>
+                    <input
+                      type="email"
+                      name="attendeeEmail[]"
+                      required
+                      placeholder="john@example.com"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    class="remove-attendee-btn"
+                    onclick="removeAttendee(this)"
+                  >
+                    Remove
+                  </button>
+                </div>
+              </div>
+              <button
+                type="button"
+                class="add-attendee-btn"
+                onclick="addAttendee()"
+              >
+                + Add Attendee
+              </button>
+            </div>
+          </div>
+
+          <div class="loading" id="loading">
+            <div class="spinner"></div>
+            <div>Creating your event...</div>
+          </div>
+
+          <button type="submit" class="submit-btn" id="submitBtn">
+            🚀 Create Event
+          </button>
+        </form>
+      </div>
+    </div>
+
+    <script>
+      // Global variables
+      let timezones = [];
+      let currentUser = null;
+
+      // Initialize the form
+      document.addEventListener("DOMContentLoaded", function () {
+        loadTimezones();
+        setupEventListeners();
+        setMinDate();
+        detectUserTimezone();
+      });
+
+      // Load available timezones
+      async function loadTimezones() {
+        try {
+          const response = await fetch("/api/v1/timezones");
+          const data = await response.json();
+
+          if (data.success) {
+            timezones = data.data.all;
+            populateTimezoneSelect();
+          }
+        } catch (error) {
+          console.error("Error loading timezones:", error);
+        }
+      }
+
+      // Populate timezone select dropdown
+      function populateTimezoneSelect() {
+        const select = document.getElementById("timezone");
+        const grouped = {};
+
+        // Group timezones by region
+        timezones.forEach((tz) => {
+          if (!grouped[tz.region]) {
+            grouped[tz.region] = [];
+          }
+          grouped[tz.region].push(tz);
+        });
+
+        // Add options grouped by region
+        Object.keys(grouped)
+          .sort()
+          .forEach((region) => {
+            const optgroup = document.createElement("optgroup");
+            optgroup.label = region;
+
+            grouped[region].forEach((tz) => {
+              const option = document.createElement("option");
+              option.value = tz.value;
+              option.textContent = tz.label;
+              optgroup.appendChild(option);
+            });
+
+            select.appendChild(optgroup);
+          });
+      }
+
+      // Detect user's timezone
+      function detectUserTimezone() {
+        const userTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+        const timezoneSelect = document.getElementById("timezone");
+
+        // Set the detected timezone as default
+        if (userTimezone) {
+          timezoneSelect.value = userTimezone;
+          updateTimezoneInfo();
+        }
+      }
+
+      // Set minimum date to today
+      function setMinDate() {
+        const today = new Date();
+        const minDate = today.toISOString().split("T")[0];
+        document.getElementById("date").min = minDate;
+        document.getElementById("date").value = minDate;
+      }
+
+      // Setup event listeners
+      function setupEventListeners() {
+        // Timezone change
+        document
+          .getElementById("timezone")
+          .addEventListener("change", updateTimezoneInfo);
+
+        // Location type change
+        document
+          .querySelectorAll('input[name="locationType"]')
+          .forEach((radio) => {
+            radio.addEventListener("change", updateLocationDetails);
+          });
+
+        // Form submission
+        document
+          .getElementById("eventForm")
+          .addEventListener("submit", handleFormSubmit);
+      }
+
+      // Update timezone information
+      function updateTimezoneInfo() {
+        const timezoneSelect = document.getElementById("timezone");
+        const timezoneInfo = document.getElementById("timezoneInfo");
+        const currentTimeSpan = document.getElementById("currentTime");
+
+        if (timezoneSelect.value) {
+          const now = new Date();
+          const options = {
+            timeZone: timezoneSelect.value,
+            year: "numeric",
+            month: "short",
+            day: "numeric",
+            hour: "2-digit",
+            minute: "2-digit",
+            second: "2-digit",
+          };
+
+          currentTimeSpan.textContent = now.toLocaleString("en-US", options);
+          timezoneInfo.style.display = "block";
+        } else {
+          timezoneInfo.style.display = "none";
+        }
+      }
+
+      // Update location details based on type
+      function updateLocationDetails() {
+        const locationType = document.querySelector(
+          'input[name="locationType"]:checked'
+        ).value;
+        const locationDetailsGroup = document.getElementById(
+          "locationDetailsGroup"
+        );
+        const locationDetailsLabel = document.getElementById(
+          "locationDetailsLabel"
+        );
+        const locationDetailsInput = document.getElementById("locationDetails");
+
+        switch (locationType) {
+          case "in-person":
+            locationDetailsGroup.style.display = "block";
+            locationDetailsLabel.textContent = "Meeting Address";
+            locationDetailsInput.placeholder =
+              "Enter meeting address or location";
+            locationDetailsInput.required = true;
+            break;
+          case "phone-call":
+            locationDetailsGroup.style.display = "block";
+            locationDetailsLabel.textContent = "Phone Number";
+            locationDetailsInput.placeholder =
+              "Enter phone number or dial-in details";
+            locationDetailsInput.required = true;
+            break;
+          default:
+            locationDetailsGroup.style.display = "none";
+            locationDetailsInput.required = false;
+        }
+      }
+
+      // Add new attendee
+      function addAttendee() {
+        const attendeesList = document.getElementById("attendeesList");
+        const attendeeItem = document.createElement("div");
+        attendeeItem.className = "attendee-item";
+        attendeeItem.innerHTML = `
+                <div>
+                    <label>Name</label>
+                    <input type="text" name="attendeeName[]" placeholder="Jane Smith">
+                </div>
+                <div>
+                    <label>Email <span class="required">*</span></label>
+                    <input type="email" name="attendeeEmail[]" required placeholder="jane@example.com">
+                </div>
+                <button type="button" class="remove-attendee-btn" onclick="removeAttendee(this)">Remove</button>
+            `;
+        attendeesList.appendChild(attendeeItem);
+      }
+
+      // Remove attendee
+      function removeAttendee(button) {
+        const attendeesList = document.getElementById("attendeesList");
+        if (attendeesList.children.length > 1) {
+          button.parentElement.remove();
+        }
+      }
+
+      // Handle form submission
+      async function handleFormSubmit(event) {
+        event.preventDefault();
+
+        if (!validateForm()) {
+          return;
+        }
+
+        const formData = collectFormData();
+
+        try {
+          showLoading(true);
+
+          const response = await fetch("/api/v1/events", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${getAuthToken()}`,
+            },
+            body: JSON.stringify(formData),
+          });
+
+          const result = await response.json();
+
+          if (result.success) {
+            showSuccess();
+            resetForm();
+          } else {
+            showError(result.message || "Failed to create event");
+          }
+        } catch (error) {
+          console.error("Error creating event:", error);
+          showError("Network error. Please try again.");
+        } finally {
+          showLoading(false);
+        }
+      }
+
+      // Validate form
+      function validateForm() {
+        let isValid = true;
+
+        // Clear previous errors
+        document.querySelectorAll(".error-message").forEach((el) => {
+          el.style.display = "none";
+        });
+
+        // Validate title
+        const title = document.getElementById("title").value.trim();
+        if (!title) {
+          showFieldError("titleError", "Event title is required");
+          isValid = false;
+        }
+
+        // Validate date and time
+        const date = document.getElementById("date").value;
+        const time = document.getElementById("time").value;
+        const timezone = document.getElementById("timezone").value;
+
+        if (!date) {
+          showFieldError("dateError", "Date is required");
+          isValid = false;
+        }
+
+        if (!time) {
+          showFieldError("timeError", "Time is required");
+          isValid = false;
+        }
+
+        // Check if the selected date/time is in the future
+        if (date && time && timezone) {
+          const selectedDateTime = new Date(`${date}T${time}`);
+          const now = new Date();
+
+          if (selectedDateTime <= now) {
+            showFieldError("timeError", "Please select a future date and time");
+            isValid = false;
+          }
+        }
+
+        return isValid;
+      }
+
+      // Collect form data
+      function collectFormData() {
+        const attendees = [];
+        const names = document.querySelectorAll('input[name="attendeeName[]"]');
+        const emails = document.querySelectorAll(
+          'input[name="attendeeEmail[]"]'
+        );
+
+        for (let i = 0; i < emails.length; i++) {
+          if (emails[i].value.trim()) {
+            attendees.push({
+              name: names[i].value.trim() || emails[i].value.split("@")[0],
+              email: emails[i].value.trim(),
+            });
+          }
+        }
+
+        const locationType = document.querySelector(
+          'input[name="locationType"]:checked'
+        ).value;
+        const locationDetails = document
+          .getElementById("locationDetails")
+          .value.trim();
+
+        const location = {
+          type: locationType,
+        };
+
+        if (locationDetails) {
+          if (locationType === "in-person") {
+            location.address = locationDetails;
+          } else if (locationType === "phone-call") {
+            location.phone = locationDetails;
+          }
+        }
+
+        return {
+          title: document.getElementById("title").value.trim(),
+          description: document.getElementById("description").value.trim(),
+          date: document.getElementById("date").value,
+          time: document.getElementById("time").value,
+          duration: parseInt(document.getElementById("duration").value),
+          timezone: document.getElementById("timezone").value,
+          location: location,
+          attendees: attendees,
+          type: "meeting",
+        };
+      }
+
+      // Show field error
+      function showFieldError(elementId, message) {
+        const errorElement = document.getElementById(elementId);
+        errorElement.textContent = message;
+        errorElement.style.display = "block";
+      }
+
+      // Show loading state
+      function showLoading(show) {
+        const loading = document.getElementById("loading");
+        const submitBtn = document.getElementById("submitBtn");
+
+        if (show) {
+          loading.style.display = "block";
+          submitBtn.disabled = true;
+        } else {
+          loading.style.display = "none";
+          submitBtn.disabled = false;
+        }
+      }
+
+      // Show success message
+      function showSuccess() {
+        const successMessage = document.getElementById("successMessage");
+        successMessage.style.display = "block";
+
+        // Scroll to top
+        window.scrollTo({ top: 0, behavior: "smooth" });
+
+        // Hide after 5 seconds
+        setTimeout(() => {
+          successMessage.style.display = "none";
+        }, 5000);
+      }
+
+      // Show error message
+      function showError(message) {
+        alert("Error: " + message);
+      }
+
+      // Reset form
+      function resetForm() {
+        document.getElementById("eventForm").reset();
+        setMinDate();
+        detectUserTimezone();
+
+        // Reset attendees to one
+        const attendeesList = document.getElementById("attendeesList");
+        while (attendeesList.children.length > 1) {
+          attendeesList.removeChild(attendeesList.lastChild);
+        }
+      }
+
+      // Get auth token (implement based on your auth system)
+      function getAuthToken() {
+        // This should be implemented based on your authentication system
+        // For now, return a placeholder
+        return localStorage.getItem("authToken") || "YOUR_JWT_TOKEN";
+      }
+    </script>
+  </body>
+</html>
